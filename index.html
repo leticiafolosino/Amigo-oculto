@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amigo Oculto</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #1a0b1c 0%, #361038 50%, #5c164e 100%);
+      color: #fff;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 500px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 117, 181, 0.35);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    h1 { text-align: center; font-size: 1.8rem; color: #ff7eb9; margin-bottom: 6px; }
+    .subtitle { text-align: center; font-size: 0.9rem; color: #f3c6dc; margin-bottom: 24px; }
+    .input-group { display: flex; gap: 10px; margin-bottom: 16px; }
+    input[type="text"] {
+      flex: 1; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid rgba(255, 126, 185, 0.4);
+      background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 0.95rem; outline: none;
+    }
+    button { cursor: pointer; border: none; border-radius: 12px; font-weight: 600; transition: 0.2s; }
+    button:active { transform: scale(0.97); }
+    .btn-add { padding: 0 18px; background: #ff4fa3; color: #fff; }
+    .participants-list { list-style: none; margin-bottom: 20px; max-height: 210px; overflow-y: auto; }
+    .participant-item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255, 255, 255, 0.07); padding: 10px 14px; border-radius: 10px; margin-bottom: 8px;
+    }
+    .btn-remove { background: rgba(255, 77, 109, 0.25); color: #ff8fa3; padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-draw {
+      width: 100%; padding: 14px; background: linear-gradient(90deg, #ff4fa3, #ff85c0);
+      color: #fff; font-size: 1rem; box-shadow: 0 6px 20px rgba(255, 79, 163, 0.35);
+    }
+    .links-section, .guest-section { display: none; }
+    .link-card {
+      background: rgba(255, 255, 255, 0.09); border-radius: 12px; padding: 12px 14px;
+      margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .btn-copy { background: #ff4fa3; color: #fff; padding: 8px 14px; font-size: 0.85rem; border-radius: 8px; }
+    .btn-copy.copied { background: #2ecc71; }
+    .btn-reset { width: 100%; margin-top: 14px; padding: 11px; background: rgba(255, 255, 255, 0.12); color: #f3c6dc; }
+    .secret-box {
+      text-align: center; background: rgba(255, 126, 185, 0.12);
+      border: 1px dashed #ff7eb9; border-radius: 16px; padding: 26px 18px; margin-top: 10px;
+    }
+    .secret-target { font-size: 1.9rem; font-weight: 800; color: #ff7eb9; margin-top: 10px; }
+    .error-msg { color: #ff8fa3; font-size: 0.85rem; text-align: center; margin-bottom: 10px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Amigo Oculto</h1>
+
+    <!-- Tela do Organizador -->
+    <div id="setupSection">
+      <p class="subtitle">Adicione os nomes para gerar os links individuais</p>
+      <div class="input-group">
+        <input type="text" id="nameInput" placeholder="Nome do participante..." onkeypress="if(event.key==='Enter') addParticipant()">
+        <button class="btn-add" onclick="addParticipant()">Adicionar</button>
+      </div>
+      <div class="error-msg" id="errorMsg"></div>
+      <ul class="participants-list" id="participantsList"></ul>
+      <button class="btn-draw" onclick="generateLinks()">Sortear e Gerar Links</button>
+    </div>
+
+    <!-- Lista de Links para Enviar no WhatsApp -->
+    <div class="links-section" id="linksSection">
+      <p class="subtitle">Copie e envie cada link exclusivo no WhatsApp:</p>
+      <div id="linksList"></div>
+      <button class="btn-reset" onclick="resetAll()">Novo Sorteio</button>
+    </div>
+
+    <!-- Tela de Quem Recebe o Link -->
+    <div class="guest-section" id="guestSection">
+      <p class="subtitle" id="guestGreeting"></p>
+      <div class="secret-box" id="revealArea">
+        <button class="btn-draw" onclick="showSecret()">Revelar meu Amigo Oculto</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let participants = ['Leticia', 'Kevin', 'Thais', 'Vinicius', 'Nubia', 'Rodrigo'];
+    let secretReceiver = '';
+
+    function encodeData(obj) {
+      return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+    }
+
+    function decodeData(str) {
+      return JSON.parse(decodeURIComponent(escape(atob(str))));
+    }
+
+    window.onload = function() {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('s');
+      if (token) {
+        try {
+          const data = decodeData(token);
+          document.getElementById('setupSection').style.display = 'none';
+          document.getElementById('guestSection').style.display = 'block';
+          document.getElementById('guestGreeting').textContent = `Olá, ${data.g}! Toque abaixo para descobrir quem você tirou:`;
+          secretReceiver = data.r;
+          return;
+        } catch (e) {}
+      }
+      renderParticipants();
+    };
+
+    function showSecret() {
+      document.getElementById('revealArea').innerHTML = `
+        <div>Você tirou:</div>
+        <div class="secret-target">${secretReceiver}</div>
+      `;
+    }
+
+    function addParticipant() {
+      const input = document.getElementById('nameInput');
+      const errorMsg = document.getElementById('errorMsg');
+      const name = input.value.trim();
+      errorMsg.textContent = '';
+
+      if (!name) return;
+      if (participants.some(p => p.toLowerCase() === name.toLowerCase())) {
+        errorMsg.textContent = 'Este nome já está na lista.';
+        return;
+      }
+      participants.push(name);
+      input.value = '';
+      renderParticipants();
+    }
+
+    function removeParticipant(index) {
+      participants.splice(index, 1);
+      renderParticipants();
+    }
+
+    function renderParticipants() {
+      const list = document.getElementById('participantsList');
+      list.innerHTML = '';
+      participants.forEach((name, index) => {
+        const li = document.createElement('li');
+        li.className = 'participant-item';
+        li.innerHTML = `<span>${name}</span><button class="btn-remove" onclick="removeParticipant(${index})">Remover</button>`;
+        list.appendChild(li);
+      });
+    }
+
+    function generateLinks() {
+      const errorMsg = document.getElementById('errorMsg');
+      if (participants.length < 3) {
+        errorMsg.textContent = 'Adicione pelo menos 3 participantes.';
+        return;
+      }
+
+      let receivers = [...participants];
+      let valid = false;
+      while (!valid) {
+        for (let i = receivers.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [receivers[i], receivers[j]] = [receivers[j], receivers[i]];
+        }
+        valid = participants.every((giver, idx) => giver !== receivers[idx]);
+      }
+
+      const baseUrl = window.location.origin + window.location.pathname;
+      const linksList = document.getElementById('linksList');
+      linksList.innerHTML = '';
+
+      participants.forEach((giver, idx) => {
+        const token = encodeData({ g: giver, r: receivers[idx] });
+        const personalLink = `${baseUrl}?s=${encodeURIComponent(token)}`;
+        const card = document.createElement('div');
+        card.className = 'link-card';
+        card.innerHTML = `
+          <div><strong>${giver}</strong></div>
+          <button class="btn-copy" onclick="copyLink(this, '${personalLink}', '${giver}')">Copiar Link</button>
+        `;
+        linksList.appendChild(card);
+      });
+
+      document.getElementById('setupSection').style.display = 'none';
+      document.getElementById('linksSection').style.display = 'block';
+    }
+
+    function copyLink(btn, link, name) {
+      const message = `Oi ${name}! Aqui está o seu link secreto do Amigo Oculto: ${link}`;
+      navigator.clipboard.writeText(message).then(() => {
+        btn.textContent = 'Copiado!';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = 'Copiar Link';
+          btn.classList.remove('copied');
+        }, 2000);
+      });
+    }
+
+    function resetAll() {
+      document.getElementById('linksSection').style.display = 'none';
+      document.getElementById('setupSection').style.display = 'block';
+    }
+  </script>
+</body>
+</html>
